@@ -14,10 +14,15 @@
     font-family: Roboto, 'Helvetica Neue', Arial, sans-serif; }
 
   /* ---------- Header: yellow bar with logo and title ---------- */
-  #header { position: absolute; top: 0; left: 0; right: 0; height: 12vh;
+  /* Anti burn-in: #stage drifts a few pixels every few minutes.
+     The header bleeds 20px past the edges so no gap ever shows. */
+  #stage { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    -webkit-transition: -webkit-transform 4s ease-in-out; transition: transform 4s ease-in-out; }
+  #header { position: absolute; top: -20px; left: -20px; right: -20px;
+    height: -webkit-calc(12vh + 20px); height: calc(12vh + 20px);
+    padding: 20px -webkit-calc(4vw + 20px) 0; padding: 20px calc(4vw + 20px) 0;
     background: #FFF200; display: -webkit-flex; display: flex;
-    -webkit-align-items: center; align-items: center;
-    padding: 0 4vw; box-sizing: border-box; }
+    -webkit-align-items: center; align-items: center; box-sizing: border-box; }
   #logo { height: 8.5vh; width: auto; display: block; }
   #title { -webkit-flex: 1; flex: 1; text-align: right;
     font-family: 'Valkema', Impact, sans-serif; font-size: 7.5vh; line-height: 1;
@@ -78,11 +83,13 @@
 </style>
 </head>
 <body>
+<div id="stage">
 <div id="header">
   <img id="logo" src="logo.svg" alt="Uiltje">
   <div id="title">On Tap</div>
 </div>
 <div id="cols"></div>
+</div>
 <iframe id="slides" allowfullscreen></iframe>
 
 <script>
@@ -254,6 +261,23 @@
       window._cyc1 = setTimeout(refresh, DATA.tapSeconds * 1000);
     }
   }
+
+  // ===== Anti burn-in pixel shift =====
+  // Every SHIFT_MINUTES the screen moves to the next spot on a small loop
+  // (max SHIFT_PIXELS in any direction), so nothing stays on the same pixels.
+  var SHIFT_MINUTES = 3, SHIFT_PIXELS = 10;
+  var shiftStep = Math.floor(Math.random() * 16);
+  function pixelShift() {
+    shiftStep = (shiftStep + 1) % 16;
+    var angle = shiftStep * (Math.PI * 2 / 16) * 3;   // hop around the circle
+    var radius = SHIFT_PIXELS * (0.4 + 0.6 * ((shiftStep * 7) % 16) / 15);
+    var x = Math.round(Math.cos(angle) * radius), y = Math.round(Math.sin(angle) * radius);
+    var t = 'translate(' + x + 'px,' + y + 'px)';
+    var s = document.getElementById('stage').style;
+    s.webkitTransform = t; s.transform = t;
+  }
+  pixelShift();
+  setInterval(pixelShift, SHIFT_MINUTES * 60000);
 
   window.onresize = render;
   document.getElementById('cols').innerHTML = '<div id="empty">Loading…</div>';
