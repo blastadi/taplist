@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uiltje Tap List</title>
+<style>
+  @font-face {
+    font-family: 'Valkema';
+    src: url('valkema-caps.woff') format('woff'), url('valkema-caps.ttf') format('truetype');
+  }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #231F20; color: #FFFDF0;
+    font-family: Roboto, 'Helvetica Neue', Arial, sans-serif; }
+
+  /* ---------- Header: yellow bar with logo and title ---------- */
+  #header { position: absolute; top: 0; left: 0; right: 0; height: 15vh;
+    background: #FFF200; display: -webkit-flex; display: flex;
+    -webkit-align-items: center; align-items: center;
+    padding: 0 4vw; box-sizing: border-box; }
+  #logo { height: 11vh; width: auto; display: block; }
+  #title { -webkit-flex: 1; flex: 1; text-align: right;
+    font-family: 'Valkema', Impact, sans-serif; font-size: 9vh; line-height: 1;
+    color: #231F20; text-transform: uppercase; letter-spacing: 0.02em; }
+
+  /* ---------- Tap list ---------- */
+  #cols { position: absolute; top: 15vh; left: 0; right: 0; bottom: 0;
+    padding: 3vh 4vw 3vh; box-sizing: border-box;
+    display: -webkit-flex; display: flex; }
+  .col { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; overflow: hidden;
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+    -webkit-justify-content: space-around; justify-content: space-around; }
+  .col + .col { margin-left: 4vw; }
+  .row { display: -webkit-flex; display: flex;
+    -webkit-align-items: center; align-items: center; }
+  .num { width: 1.7em; height: 1.7em; line-height: 1.75em; background: #FFF200;
+    color: #231F20; text-align: center; font-family: 'Valkema', Impact, sans-serif;
+    margin-right: 0.7em; -webkit-flex-shrink: 0; flex-shrink: 0;
+    -webkit-transform: rotate(-3deg); transform: rotate(-3deg); }
+  .name { -webkit-flex: 1; flex: 1; min-width: 0; }
+  .beer { font-family: 'Valkema', Impact, sans-serif; text-transform: uppercase;
+    line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: 0.5em; color: #B5AFA3; margin-top: 0.25em; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.03em; }
+  .badge { display: inline-block; font-weight: 900; font-size: 0.85em;
+    padding: 0.1em 0.5em; margin-right: 0.6em; text-transform: uppercase;
+    letter-spacing: 0.06em; vertical-align: 0.05em; }
+  .b-new { background: #FFF200; color: #231F20; }
+  .b-last { border: 0.12em solid #FFF200; color: #FFF200; padding: 0 0.4em; }
+  .b-out { background: #6B6560; color: #FFFDF0; }
+  .special { font-size: 0.48em; line-height: 1.3; color: #EDE7D6; margin-top: 0.35em;
+    max-height: 2.6em; overflow: hidden; }
+  .special:before { content: '\2605  '; color: #FFF200; }
+  .abv { font-family: 'Valkema', Impact, sans-serif; color: #FFF200;
+    margin-left: 0.8em; min-width: 3.2em; text-align: right; white-space: nowrap; }
+  .abv small { display: block; font-family: Roboto, Arial, sans-serif; font-size: 0.32em;
+    color: #B5AFA3; letter-spacing: 0.15em; margin-top: 0.2em; }
+  .soldout .beer, .soldout .abv, .soldout .special { opacity: 0.35; }
+  .soldout .beer { text-decoration: line-through; }
+  .soldout .num { background: #6B6560; }
+  #empty { font-family: 'Valkema', Impact, sans-serif; font-size: 6vh;
+    color: #B5AFA3; margin: auto; }
+
+  #slides { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    border: 0; display: none; background: #000; }
+</style>
+</head>
+<body>
+<div id="header">
+  <img id="logo" src="logo.svg" alt="Uiltje">
+  <div id="title">On Tap</div>
+</div>
+<div id="cols"></div>
+<iframe id="slides" allowfullscreen></iframe>
+
+<script>
+  // ===== Settings =====
+  // The Google Sheet this page reads from (must be "Anyone with the link can view")
+  var SHEET_ID = '1vKAGRAfK3WcG1WpkdM8AAHLeIFsiRIz4r5t348UXbO4';
+  // Reload the whole page this often, so design updates reach the TV
+  var FULL_RELOAD_MINUTES = 60;
+
+  var DATA = { taps: [], title: 'On Tap', tapSeconds: 60, slidesUrl: '', slidesSeconds: 60 };
+  var pending = 0, newTaps = null, newSettings = null;
+  var startedAt = new Date().getTime();
+
+  function esc(t) {
+    return String(t == null ? '' : t)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function trim(t) { return String(t).replace(/^\s+|\s+$/g, ''); }
+  function cellText(c) {
+    if (!c) return '';
+    if (c.f != null) return String(c.f);
+    return c.v == null ? '' : String(c.v);
+  }
+
+  // Google calls these with the sheet contents
+  // Taps columns: A Tap | B Beer | C Style | D ABV | E What's special | F Show | G Status
+  function onTaps(resp) {
+    var out = [];
+    try {
+      var rows = resp.table.rows;
+      for (var i = 0; i < rows.length; i++) {
+        var c = rows[i].c || [];
+        var beer = trim(cellText(c[1]));
+        if (!beer) continue;
+        var show = c[5] ? c[5].v : true;
+        if (show === false || String(show).toUpperCase() === 'FALSE') continue;
+        out.push({ tap: cellText(c[0]), beer: beer, style: trim(cellText(c[2])),
+                   abv: trim(cellText(c[3])), special: trim(cellText(c[4])),
+                   status: trim(cellText(c[6])).toLowerCase() });
+      }
+      newTaps = out;
+    } catch (e) {}
+    done();
+  }
+  function onSettings(resp) {
+    var s = {};
+    try {
+      var rows = resp.table.rows;
+      for (var i = 0; i < rows.length; i++) {
+        var c = rows[i].c || [];
+        var k = trim(cellText(c[0])).toLowerCase();
+        if (k) s[k] = trim(cellText(c[1]));
+      }
+      newSettings = s;
+    } catch (e) {}
+    done();
+  }
+
+  function done() {
+    pending--;
+    if (pending > 0) return;
+    clearTimeout(window._safety);
+    if (newTaps) DATA.taps = newTaps;
+    if (newSettings) {
+      var s = newSettings;
+      // The old example title is replaced by the logo, so show just "On Tap"
+      DATA.title = (s['title'] || 'On Tap').replace(/^uiltje\s*[·\-:]\s*/i, '');
+      DATA.tapSeconds = Number(s['tap list seconds']) || 60;
+      DATA.slidesUrl = (s['slides link'] || '').replace('/pub?', '/embed?');
+      DATA.slidesSeconds = Number(s['slides seconds']) || 60;
+    }
+    render();
+    cycle();
+  }
+
+  function loadSheet(tab, handler, headers) {
+    var old = document.getElementById('js_' + tab);
+    if (old) old.parentNode.removeChild(old);
+    var sc = document.createElement('script');
+    sc.id = 'js_' + tab;
+    sc.src = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
+      '/gviz/tq?headers=' + headers + '&sheet=' + tab +
+      '&tqx=responseHandler:' + handler + '&t=' + new Date().getTime();
+    sc.onerror = function () { done(); };
+    document.body.appendChild(sc);
+  }
+
+  function refresh() {
+    // Once an hour, reload the whole page to pick up design changes
+    if (new Date().getTime() - startedAt > FULL_RELOAD_MINUTES * 60000) {
+      window.location.reload(true);
+      return;
+    }
+    var f = document.getElementById('slides');
+    f.style.display = 'none';
+    f.src = 'about:blank';
+    pending = 2; newTaps = null; newSettings = null;
+    loadSheet('Taps', 'onTaps', 1);
+    loadSheet('Settings', 'onSettings', 0);
+    clearTimeout(window._safety);
+    window._safety = setTimeout(function () { pending = 1; done(); }, 20000);
+  }
+
+  function badge(status) {
+    if (status === 'new') return '<span class="badge b-new">New</span>';
+    if (status === 'last keg') return '<span class="badge b-last">Last keg</span>';
+    if (status === 'sold out') return '<span class="badge b-out">Sold out</span>';
+    return '';
+  }
+
+  function rowHtml(t) {
+    var sub = badge(t.status) + esc(t.style);
+    return '<div class="row' + (t.status === 'sold out' ? ' soldout' : '') + '">' +
+      '<div class="num">' + esc(t.tap) + '</div>' +
+      '<div class="name"><div class="beer">' + esc(t.beer) + '</div>' +
+      (sub ? '<div class="sub">' + sub + '</div>' : '') +
+      (t.special ? '<div class="special">' + esc(t.special) + '</div>' : '') + '</div>' +
+      (t.abv ? '<div class="abv">' + esc(t.abv) + '<small>ABV</small></div>' : '') +
+      '</div>';
+  }
+
+  function render() {
+    document.getElementById('title').innerHTML = esc(DATA.title);
+    var cols = document.getElementById('cols');
+    var taps = DATA.taps;
+    cols.style.fontSize = '';
+    if (!taps.length) {
+      cols.innerHTML = '<div id="empty">Tap list coming soon</div>';
+      return;
+    }
+    var nCols = taps.length > 6 ? 2 : 1;
+    var perCol = Math.ceil(taps.length / nCols);
+    var html = '';
+    for (var c = 0; c < nCols; c++) {
+      html += '<div class="col">';
+      for (var i = c * perCol; i < Math.min(taps.length, (c + 1) * perCol); i++) {
+        html += rowHtml(taps[i]);
+      }
+      html += '</div>';
+    }
+    cols.innerHTML = html;
+    var avail = window.innerHeight * 0.85 * 0.85;
+    var size = Math.min(avail / perCol / 3.0, window.innerWidth / nCols / 20, window.innerHeight / 12);
+    cols.style.fontSize = Math.max(14, Math.floor(size)) + 'px';
+  }
+
+  function cycle() {
+    clearTimeout(window._cyc1); clearTimeout(window._cyc2);
+    if (DATA.slidesUrl) {
+      window._cyc1 = setTimeout(function () {
+        var f = document.getElementById('slides');
+        f.src = DATA.slidesUrl;
+        f.style.display = 'block';
+        window._cyc2 = setTimeout(refresh, DATA.slidesSeconds * 1000);
+      }, DATA.tapSeconds * 1000);
+    } else {
+      window._cyc1 = setTimeout(refresh, DATA.tapSeconds * 1000);
+    }
+  }
+
+  window.onresize = render;
+  document.getElementById('cols').innerHTML = '<div id="empty">Loading…</div>';
+  refresh();
+</script>
+</body>
+</html>
