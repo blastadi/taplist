@@ -49,6 +49,13 @@
   .b-new { background: #FFF200; color: #231F20; }
   .b-last { border: 0.12em solid #FFF200; color: #FFF200; padding: 0 0.4em; }
   .b-out { background: #6B6560; color: #FFFDF0; }
+  .hops { font-size: 0.5em; line-height: 1.35; color: #FFFDF0; margin-top: 0.3em;
+    max-height: 2.7em; overflow: hidden; font-weight: 700; letter-spacing: 0.02em; }
+  .hops .hl { display: inline-block; background: #FFF200; color: #231F20; font-weight: 900;
+    font-size: 0.7em; padding: 0.12em 0.45em; margin-right: 0.2em; letter-spacing: 0.12em;
+    vertical-align: 0.12em; }
+  .hops .dot { color: #FFF200; padding: 0 0.1em; }
+  .soldout .hops { opacity: 0.35; }
   .special { font-size: 0.48em; line-height: 1.3; color: #EDE7D6; margin-top: 0.35em;
     max-height: 2.6em; overflow: hidden; }
   .special:before { content: '\2605  '; color: #FFF200; }
@@ -97,7 +104,7 @@
   }
 
   // Google calls these with the sheet contents
-  // Taps columns: A Tap | B Beer | C Style | D ABV | E What's special | F Show | G Status
+  // Taps columns: A Tap | B Beer | C Style | D ABV | E Hops | F What's special | G Show | H Status
   function onTaps(resp) {
     var out = [];
     try {
@@ -106,11 +113,11 @@
         var c = rows[i].c || [];
         var beer = trim(cellText(c[1]));
         if (!beer) continue;
-        var show = c[5] ? c[5].v : true;
+        var show = c[6] ? c[6].v : true;
         if (show === false || String(show).toUpperCase() === 'FALSE') continue;
         out.push({ tap: cellText(c[0]), beer: beer, style: trim(cellText(c[2])),
-                   abv: trim(cellText(c[3])), special: trim(cellText(c[4])),
-                   status: trim(cellText(c[6])).toLowerCase() });
+                   abv: trim(cellText(c[3])), hops: trim(cellText(c[4])), special: trim(cellText(c[5])),
+                   status: trim(cellText(c[7])).toLowerCase() });
       }
       newTaps = out;
     } catch (e) {}
@@ -182,12 +189,20 @@
     return '';
   }
 
+  // "Mosaic, Citra / Nelson" -> Mosaic · Citra · Nelson
+  function hopList(s) {
+    var parts = String(s).split(/\s*[,;\/+&]\s*|\s+and\s+/i), out = [];
+    for (var i = 0; i < parts.length; i++) if (trim(parts[i])) out.push(esc(trim(parts[i])));
+    return out.join(' <span class="dot">\u00b7</span> ');
+  }
+
   function rowHtml(t) {
     var sub = badge(t.status) + esc(t.style);
     return '<div class="row' + (t.status === 'sold out' ? ' soldout' : '') + '">' +
       '<div class="num">' + esc(t.tap) + '</div>' +
       '<div class="name"><div class="beer">' + esc(t.beer) + '</div>' +
       (sub ? '<div class="sub">' + sub + '</div>' : '') +
+      (t.hops ? '<div class="hops"><span class="hl">Hops</span>' + ' ' + hopList(t.hops) + '</div>' : '') +
       (t.special ? '<div class="special">' + esc(t.special) + '</div>' : '') + '</div>' +
       (t.abv ? '<div class="abv">' + esc(t.abv) + '<small>ABV</small></div>' : '') +
       '</div>';
@@ -214,7 +229,7 @@
     }
     cols.innerHTML = html;
     var avail = window.innerHeight * 0.85 * 0.85;
-    var size = Math.min(avail / perCol / 3.0, window.innerWidth / nCols / 20, window.innerHeight / 12);
+    var size = Math.min(avail / perCol / 3.6, window.innerWidth / nCols / 20, window.innerHeight / 12);
     cols.style.fontSize = Math.max(14, Math.floor(size)) + 'px';
   }
 
