@@ -14,24 +14,25 @@
     font-family: Roboto, 'Helvetica Neue', Arial, sans-serif; }
 
   /* ---------- Header: yellow bar with logo and title ---------- */
-  #header { position: absolute; top: 0; left: 0; right: 0; height: 15vh;
+  #header { position: absolute; top: 0; left: 0; right: 0; height: 12vh;
     background: #FFF200; display: -webkit-flex; display: flex;
     -webkit-align-items: center; align-items: center;
     padding: 0 4vw; box-sizing: border-box; }
-  #logo { height: 11vh; width: auto; display: block; }
+  #logo { height: 8.5vh; width: auto; display: block; }
   #title { -webkit-flex: 1; flex: 1; text-align: right;
-    font-family: 'Valkema', Impact, sans-serif; font-size: 9vh; line-height: 1;
+    font-family: 'Valkema', Impact, sans-serif; font-size: 7.5vh; line-height: 1;
     color: #231F20; text-transform: uppercase; letter-spacing: 0.02em; }
 
   /* ---------- Tap list ---------- */
-  #cols { position: absolute; top: 15vh; left: 0; right: 0; bottom: 0;
+  #cols { position: absolute; top: 12vh; left: 0; right: 0; bottom: 0;
     padding: 3vh 4vw 3vh; box-sizing: border-box;
     display: -webkit-flex; display: flex; }
   .col { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; overflow: hidden;
     display: -webkit-flex; display: flex;
     -webkit-flex-direction: column; flex-direction: column;
     -webkit-justify-content: space-around; justify-content: space-around; }
-  .col + .col { margin-left: 4vw; }
+  .col + .col { margin-left: 3vw; padding-left: 3vw;
+    border-left: 0.25vh solid rgba(255, 242, 0, 0.3); }
   .row { display: -webkit-flex; display: flex;
     -webkit-align-items: center; align-items: center; }
   .num { width: 1.7em; height: 1.7em; line-height: 1.75em; background: #FFF200;
@@ -48,12 +49,11 @@
     letter-spacing: 0.06em; vertical-align: 0.05em; }
   .b-new { background: #FFF200; color: #231F20; }
   .b-last { border: 0.12em solid #FFF200; color: #FFF200; padding: 0 0.4em; }
-  .b-out { background: #6B6560; color: #FFFDF0; }
-  .hops { font-size: 0.5em; line-height: 1.35; color: #FFFDF0; margin-top: 0.3em;
+  .b-out { background: #D7263D; color: #FFFFFF; }
+  .hops { font-size: 0.56em; line-height: 1.35; color: #FFFDF0; margin-top: 0.3em;
     max-height: 2.7em; overflow: hidden; font-weight: 700; letter-spacing: 0.02em; }
-  .hops .hl { display: inline-block; background: #FFF200; color: #231F20; font-weight: 900;
-    font-size: 0.7em; padding: 0.12em 0.45em; margin-right: 0.2em; letter-spacing: 0.12em;
-    vertical-align: 0.12em; }
+  .hops .hl { color: #FFF200; font-weight: 900; font-size: 0.8em; margin-right: 0.25em;
+    letter-spacing: 0.12em; vertical-align: 0.06em; }
   .hops .dot { color: #FFF200; padding: 0 0.1em; }
   .soldout .hops { opacity: 0.35; }
   .special { font-size: 0.48em; line-height: 1.3; color: #EDE7D6; margin-top: 0.35em;
@@ -62,13 +62,14 @@
   .right { margin-left: 0.8em; min-width: 3.2em; text-align: right;
     -webkit-flex-shrink: 0; flex-shrink: 0; }
   .abv { font-family: 'Valkema', Impact, sans-serif; color: #FFF200; white-space: nowrap; }
-  .status { margin-top: 0.3em; font-size: 0.5em; white-space: nowrap; }
+  .status { margin-top: 0.35em; font-size: 0.5em; white-space: nowrap; }
   .status .badge { margin-right: 0; }
   .abv small { display: block; font-family: Roboto, Arial, sans-serif; font-size: 0.32em;
     color: #B5AFA3; letter-spacing: 0.15em; margin-top: 0.2em; }
   .soldout .beer, .soldout .abv, .soldout .special { opacity: 0.35; }
   .soldout .beer { text-decoration: line-through; }
   .soldout .num { background: #6B6560; }
+  .soldout .status { opacity: 1; }
   #empty { font-family: 'Valkema', Impact, sans-serif; font-size: 6vh;
     color: #B5AFA3; margin: auto; }
 
@@ -122,7 +123,9 @@
                    abv: trim(cellText(c[3])), hops: trim(cellText(c[4])), special: trim(cellText(c[5])),
                    status: trim(cellText(c[7])).toLowerCase() });
       }
-      newTaps = out;
+      var avail = [], gone = [];
+      for (var j = 0; j < out.length; j++) (out[j].status === 'sold out' ? gone : avail).push(out[j]);
+      newTaps = avail.concat(gone);
     } catch (e) {}
     done();
   }
@@ -196,7 +199,7 @@
   function hopList(s) {
     var parts = String(s).split(/\s*[,;\/+&]\s*|\s+and\s+/i), out = [];
     for (var i = 0; i < parts.length; i++) if (trim(parts[i])) out.push(esc(trim(parts[i])));
-    return out.join(' <span class="dot">\u00b7</span> ');
+    return out.join('&nbsp;<span class="dot">\u00b7</span> ');
   }
 
   function rowHtml(t) {
@@ -208,7 +211,7 @@
       (t.hops ? '<div class="hops"><span class="hl">Hops</span>' + ' ' + hopList(t.hops) + '</div>' : '') +
       (t.special ? '<div class="special">' + esc(t.special) + '</div>' : '') + '</div>' +
       ((t.abv || b) ? '<div class="right">' +
-        (t.abv ? '<div class="abv">' + esc(t.abv) + '<small>ABV</small></div>' : '') +
+        (t.abv ? '<div class="abv">' + esc(t.abv) + '</div>' : '') +
         (b ? '<div class="status">' + b + '</div>' : '') + '</div>' : '') +
       '</div>';
   }
@@ -233,7 +236,7 @@
       html += '</div>';
     }
     cols.innerHTML = html;
-    var avail = window.innerHeight * 0.85 * 0.85;
+    var avail = window.innerHeight * 0.88 * 0.86;
     var size = Math.min(avail / perCol / 3.6, window.innerWidth / nCols / 20, window.innerHeight / 12);
     cols.style.fontSize = Math.max(14, Math.floor(size)) + 'px';
   }
