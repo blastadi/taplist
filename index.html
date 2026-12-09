@@ -80,6 +80,36 @@
 
   #slides { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
     border: 0; display: none; background: #000; }
+  #slides.withticker { height: 90%; }
+
+  /* ---------- Ticker shown under the slides ---------- */
+  /* Bleeds 20px past the edges so the pixel shift never shows a gap */
+  #ticker { position: absolute; left: -20px; right: -20px; bottom: -20px;
+    height: -webkit-calc(10vh + 20px); height: calc(10vh + 20px); padding-bottom: 20px;
+    box-sizing: border-box; background: #FFF200; color: #231F20; display: none;
+    overflow: hidden; z-index: 5;
+    -webkit-transition: -webkit-transform 4s ease-in-out; transition: transform 4s ease-in-out; }
+  #tickerLabel { position: absolute; left: 0; top: 0; bottom: 20px; z-index: 2;
+    background: #231F20; color: #FFF200; font-family: 'Valkema', Impact, sans-serif;
+    font-size: 5vh; line-height: 10vh; padding: 0 2.5vw 0 -webkit-calc(2.5vw + 20px);
+    padding: 0 2.5vw 0 calc(2.5vw + 20px); white-space: nowrap; }
+  #tickerTrack { position: absolute; top: 0; bottom: 20px; left: 0; right: 0; overflow: hidden; }
+  #tickerText { position: absolute; top: 0; left: 0; white-space: nowrap;
+    line-height: 10vh; font-size: 4.2vh; }
+  .tk { display: inline-block; padding-right: 3vw; }
+  .tk-num { display: inline-block; background: #231F20; color: #FFF200; width: 1.5em;
+    height: 1.5em; line-height: 1.55em; text-align: center; margin-right: 0.5em;
+    font-family: 'Valkema', Impact, sans-serif; vertical-align: 0.05em;
+    -webkit-transform: rotate(-3deg); transform: rotate(-3deg); }
+  .tk-name { font-family: 'Valkema', Impact, sans-serif; text-transform: uppercase;
+    font-size: 1.15em; }
+  .tk-info { font-weight: 700; margin-left: 0.5em; }
+  .tk-sep { margin: 0 0.35em; opacity: 0.5; }
+  .tk-new { background: #231F20; color: #FFF200; font-weight: 900; font-size: 0.7em;
+    padding: 0.1em 0.45em; margin-left: 0.6em; letter-spacing: 0.08em; vertical-align: 0.15em; }
+  @-webkit-keyframes tickerMove { from { -webkit-transform: translateX(0); }
+    to { -webkit-transform: translateX(-50%); } }
+  @keyframes tickerMove { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 </style>
 </head>
 <body>
@@ -91,6 +121,10 @@
 <div id="cols"></div>
 </div>
 <iframe id="slides" allowfullscreen></iframe>
+<div id="ticker">
+  <div id="tickerTrack"><div id="tickerText"></div></div>
+  <div id="tickerLabel">On tap</div>
+</div>
 
 <script>
   // ===== Settings =====
@@ -162,6 +196,7 @@
       DATA.tapSeconds = Number(s['tap list seconds']) || 60;
       DATA.slidesUrl = (s['slides link'] || '').replace('/pub?', '/embed?');
       DATA.slidesSeconds = Number(s['slides seconds']) || 60;
+      DATA.ticker = /^(yes|true|ja|1)$/i.test(s['ticker during slides'] || '');
     }
     render();
     cycle();
@@ -188,6 +223,8 @@
     var f = document.getElementById('slides');
     f.style.display = 'none';
     f.src = 'about:blank';
+    hideTicker();
+    document.getElementById('stage').style.visibility = 'visible';
     pending = 2; newTaps = null; newSettings = null;
     loadSheet('Taps', 'onTaps', 1);
     loadSheet('Settings', 'onSettings', 0);
@@ -248,13 +285,58 @@
     cols.style.fontSize = Math.max(14, Math.floor(size)) + 'px';
   }
 
+  // ===== Ticker (tap list scrolling under the slides) =====
+  var TICKER_SPEED = 110;   // pixels per second
+
+  function tickerItem(t) {
+    var info = [];
+    if (t.style) info.push(esc(t.style));
+    if (t.abv) info.push(esc(t.abv));
+    if (t.hops) info.push(hopList(t.hops).replace(/<span class="dot">/g, '<span>'));
+    return '<span class="tk"><span class="tk-num">' + esc(t.tap) + '</span>' +
+      '<span class="tk-name">' + esc(t.beer) + '</span>' +
+      (t.status === 'new' ? '<span class="tk-new">NEW</span>' : '') +
+      (t.status === 'last keg' ? '<span class="tk-new">LAST KEG</span>' : '') +
+      (info.length ? '<span class="tk-info">' + info.join('<span class="tk-sep">|</span>') + '</span>' : '') +
+      '</span>';
+  }
+
+  function showTicker() {
+    var items = '';
+    for (var i = 0; i < DATA.taps.length; i++) {
+      if (DATA.taps[i].status !== 'sold out') items += tickerItem(DATA.taps[i]);
+    }
+    if (!items) return;
+    var el = document.getElementById('tickerText');
+    var label = document.getElementById('tickerLabel');
+    // The list is written twice so the loop is seamless
+    el.innerHTML = items + items;
+    document.getElementById('ticker').style.display = 'block';
+    el.style.webkitAnimation = 'none'; el.style.animation = 'none';
+    var oneLoop = el.scrollWidth / 2;
+    var secs = Math.max(10, Math.round(oneLoop / TICKER_SPEED));
+    // Start just right of the "On tap" label
+    el.style.left = label.offsetWidth + 'px';
+    var anim = 'tickerMove ' + secs + 's linear infinite';
+    setTimeout(function () { el.style.webkitAnimation = anim; el.style.animation = anim; }, 50);
+  }
+
+  function hideTicker() {
+    var el = document.getElementById('tickerText');
+    el.style.webkitAnimation = 'none'; el.style.animation = 'none';
+    document.getElementById('ticker').style.display = 'none';
+  }
+
   function cycle() {
     clearTimeout(window._cyc1); clearTimeout(window._cyc2);
     if (DATA.slidesUrl) {
       window._cyc1 = setTimeout(function () {
         var f = document.getElementById('slides');
+        f.className = DATA.ticker ? 'withticker' : '';
         f.src = DATA.slidesUrl;
         f.style.display = 'block';
+        document.getElementById('stage').style.visibility = 'hidden';
+        if (DATA.ticker) showTicker();
         window._cyc2 = setTimeout(refresh, DATA.slidesSeconds * 1000);
       }, DATA.tapSeconds * 1000);
     } else {
@@ -275,6 +357,8 @@
     var t = 'translate(' + x + 'px,' + y + 'px)';
     var s = document.getElementById('stage').style;
     s.webkitTransform = t; s.transform = t;
+    var k = document.getElementById('ticker').style;
+    k.webkitTransform = t; k.transform = t;
   }
   pixelShift();
   setInterval(pixelShift, SHIFT_MINUTES * 60000);
